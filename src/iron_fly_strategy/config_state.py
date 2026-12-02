@@ -2,7 +2,7 @@
 
 The auto overlay runs first. With em_regime on, the current EM $ picks the
 same row as the first-fly credit table, and a later reading can widen it
-again, until cookies. Cookies turns on under the EM $ cut or the EM% cut
+again, until cookies. Cookies turns on when every set EM cut is under
 once enough flies are open, and then stays for the session. Otherwise the first-fly credit
 band cannot widen. Picks that have turned on can tighten the regime. They
 cannot widen it. A clock pick stays on the tightest grid reached, from
@@ -314,19 +314,23 @@ def cookies_on(
     em_now: float | None,
     open_flies: int,
 ) -> bool:
-    """True when enough flies are open and EM $ or EM% is under its cut.
+    """True when enough flies are open and every set EM cut is strictly under.
 
     Each cut is optional. A set cut applies only while that reading is present
-    and strictly under the level. Either cut is enough. No cut leaves cookies off.
+    and strictly under the level. No cut leaves cookies off.
     """
     need = int(auto.get("cookies_min_flies") or 0)
     if open_flies < need:
         return False
     dollar = auto.get("cookies_below_em")
     percent = auto.get("cookies_below_em_pct")
-    under_em = dollar is not None and em_now is not None and float(em_now) < float(dollar)
-    under_pct = percent is not None and em_pct is not None and float(em_pct) < float(percent)
-    return under_em or under_pct
+    if dollar is None and percent is None:
+        return False
+    if dollar is not None and not (em_now is not None and float(em_now) < float(dollar)):
+        return False
+    if percent is not None and not (em_pct is not None and float(em_pct) < float(percent)):
+        return False
+    return True
 
 
 def _regime_cap(spec: DeskSpec) -> str | None:
@@ -414,9 +418,9 @@ def _f1_at(
 ) -> time | None:
     """Clock for the first fly, or None while an EM cut still holds it.
 
-    No cut leaves the clock alone. A set cut releases the fly only while that
-    reading is present and strictly under the level. Either cut is enough.
-    An open fly skips the hold. Both readings wait until the open EM is out.
+    No cut leaves the clock alone. Every set cut must be present and strictly
+    under its level before the fly opens. An open fly skips the hold. Readings
+    wait until the open EM is out.
     """
     dollar = spec.auto.get("f1_below_em")
     percent = spec.auto.get("f1_below_em_pct")
@@ -426,9 +430,9 @@ def _f1_at(
     if not _em_ready(wall):
         em_pct = None
         em_now = None
-    under_em = dollar is not None and em_now is not None and float(em_now) < float(dollar)
-    under_pct = percent is not None and em_pct is not None and float(em_pct) < float(percent)
-    if not under_em and not under_pct:
+    if dollar is not None and not (em_now is not None and float(em_now) < float(dollar)):
+        return None
+    if percent is not None and not (em_pct is not None and float(em_pct) < float(percent)):
         return None
     if spec.f1_at is not None and wall < spec.f1_at:
         return None

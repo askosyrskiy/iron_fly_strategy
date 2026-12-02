@@ -93,8 +93,8 @@ class FlyBook:
             call_wings=None if call_wings is None else int(call_wings),
         )
         self.flies.append(fly)
-        # First-fly credit bands are for 50-wide; narrower adds do not re-latch.
-        if wings == 50:
+        # Credit bands are for a 50- or 60-wide open; narrower adds do not re-latch.
+        if int(wings) >= 50:
             if self._first_credit is None:
                 self._first_credit = credit
             self._last_credit = credit

@@ -52,6 +52,17 @@ def _apply(
     )
 
 
+def test_sixty_wide_is_a_wing_choice_and_latches_credit():
+    spec = parse_spec("wings: 60\nwing_steps: [60, 50, 40, 30, 20]\n")
+    assert spec.wings == "60"
+    assert spec.auto["wing_steps"] == [60, 50, 40, 30, 20]
+    book = FlyBook()
+    book.open_fly(6000, 30.0, 60, datetime(2026, 11, 20, 10, 30, tzinfo=_ET))
+    assert book.regime_credit == 30.0
+    book.open_fly(6010, 12.0, 40, datetime(2026, 11, 20, 11, 0, tzinfo=_ET))
+    assert book.regime_credit == 30.0
+
+
 def test_em_regime_flag_parses_and_defaults_off():
     assert parse_spec("em_regime: true\n").auto["em_regime"] is True
     assert parse_spec("em_regime: false\n").auto["em_regime"] is False
@@ -111,12 +122,16 @@ def test_cookies_below_em_turns_on_while_em_pct_stays_high():
     assert quiet.regime == "s4"
 
 
-def test_either_cookies_cut_is_enough():
+def test_both_cookies_cuts_must_be_under():
     text = SPEC.replace("cookies_below_em_pct: 50", "cookies_below_em: 20\ncookies_below_em_pct: 50")
     book = FlyBook()
     book.open_fly(6000, 22.0, 50, datetime(2026, 10, 16, 10, 40, tzinfo=_ET))
-    assert _apply(text, em_now=30, em_pct=40, book=book).regime == "cookies"
-    assert _apply(text, em_now=19, em_pct=80, book=book).regime == "cookies"
+    assert _apply(text, em_now=30, em_pct=40, book=book).regime == "s5"
+    assert _apply(text, em_now=19, em_pct=80, book=book).regime == "s2"
+    assert _apply(text, em_now=20, em_pct=50, book=book).regime == "s3"
+    assert _apply(text, em_now=19, em_pct=40, book=book).regime == "cookies"
+    assert _apply(text, em_now=None, em_pct=40, book=book).regime == "s3"
+    assert _apply(text, em_now=19, em_pct=None, book=book).regime == "s2"
     assert _apply(text, em_now=30, em_pct=80, book=book).regime == "s5"
 
 
@@ -141,11 +156,14 @@ def test_f1_below_em_opens_while_em_pct_stays_high():
     assert _apply(text, em_now=24.9, em_pct=90).f1_at == time(10, 30)
 
 
-def test_either_f1_cut_releases_the_first_fly():
+def test_both_f1_cuts_must_release_the_first_fly():
     text = 'f1_at: "10:30"\nregime: "±30/35"\nf1_below_em: 20\nf1_below_em_pct: 83\n'
-    assert _apply(text, em_now=30, em_pct=80).f1_at == time(10, 30)
-    assert _apply(text, em_now=19, em_pct=90).f1_at == time(10, 30)
-    assert _apply(text, em_now=30, em_pct=90).f1_at is None
+    assert _apply(text, em_now=30, em_pct=80).f1_at is None
+    assert _apply(text, em_now=19, em_pct=90).f1_at is None
+    assert _apply(text, em_now=20, em_pct=83).f1_at is None
+    assert _apply(text, em_now=19, em_pct=80).f1_at == time(10, 30)
+    assert _apply(text, em_now=None, em_pct=80).f1_at is None
+    assert _apply(text, em_now=19, em_pct=None).f1_at is None
     assert _apply(text, em_now=10, em_pct=10, wall=time(9, 30)).f1_at is None
     assert _apply(text, em_now=10, em_pct=10, wall=time(10, 0)).f1_at is None
 

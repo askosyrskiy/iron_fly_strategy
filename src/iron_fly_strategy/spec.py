@@ -11,37 +11,51 @@ from iron_fly_strategy.rules import REGIME_LABELS
 
 WING_CHOICES = ("auto", "60", "50", "40", "30", "25", "20", "15", "10")
 DEFAULT_SPEC = """\
-f1_at: "10:40"              # open the first fly at this clock
-f1_below_em_pct: 80         # AND below this EM%, open the first fly
+# default with the open filled at mid and the close filled at the ask.
+f1_at: "10:30"              # open the first fly at this clock
+f1_below_em_pct: 80         # AND below this EM%
+f1_below_em: 50             # AND below this EM $
 wings: 50                   # starting width; later steps can only narrow it
-regime: "±2.5/5"            # watch ±15, add at 20; credit regime cannot go wider
+regime: "±30/35"            # grid until EM is published
 stop: 0                     # drop at the credit breakeven (K ± credit)
-credit_regime: true         # after a 50-wide fill, the grid follows that credit
-cookies_below_em_pct: 50    # under this EM%, switch to cookies and stay there
+em_regime: false            # current EM $ picks the row, and can widen again
+em_latch: true
+credit_regime: false        # the fill credit no longer sets the grid
+cookies_below_em_pct: 50     # AND under this EM%, switch to cookies and stay there
+cookies_below_em: 30           # AND under this EM $
 cookies_min_flies: 1        # need this many open flies to enter cookies
 follow_wings: true          # from 9:35, width tracks the 0.40 put and never widens
-wing_steps: [50, 30, 20]    # widths follow_wings may snap to
-add_until: "15:58"          # no new fly from here; drops still run until 16:01
-flatten_at: "15:49"         # flatten the wings at 15:00
-leftover_until: "15:45"     # stop sell/roll of parked wings; reopen can reuse them
-roll_above: 0.50            # roll a parked long when its value is above this
-roll_to: 0.40               # roll it to the strike nearest this price
-close_mode: fly             # fly | straddle_only (BTC shorts, park wings)
-pool_reuse: exact           # exact | asymmetric (default asymmetric when straddle_only)
-leftover_stc: true          # auto-STC cheap parked wings when false roll-only
-leftover_roll: false         # auto-roll above roll_above; manual Roll in UI stays on
-open_full_order: limit      # 4-leg open: limit walk then market fallback
-open_straddle_order: market # reused-wing STO stays market
-open_fill_ms: 5000          # wait per limit attempt (ms)
+wing_steps: [50,40,30,20]   # widths follow_wings may snap to
+
+# open orders options
+open_full_order: limit
+open_straddle_order: market
+open_fill_ms: 500
 open_attempts: 5
-open_step: 0.05             # minimum credit step toward combo bid
-#fill_mode_open: mid        # mid or bid (worst STO credit)
-#fill_mode_close: mid       # mid or ask (worst BTC debit)
+open_step: 0.05
+
+add_until: "16:00"          # no new fly from here; drops still run until 16:01
+#flatten_at: "15:49"         # flatten the wings at 15:40
+leftover_until: "15:40"     # stop sell/roll of parked wings; reopen can reuse them
+roll_above: 1.00            # roll a parked long when its value is above this
+roll_to: 0.40               # roll it to the strike nearest this price
+fill_mode_open: mid         # mid or bid (worst STO credit)
+fill_mode_close: ask        # mid or ask (worst BTC debit)
 picks:                      # a clock stays on; EM and EM% follow the reading
+  - at_em: 50 # ~35 credit
+    regime: "±25/30"
+  - at_em: 45 # ~30 credit
+    regime: "±20/25"
+  - at_em: 35 # ~25 credit
+    regime: "±15/20"
+  - at_em: 30 # ~20 credit
+    regime: "±10/15"
+  - at_em: 25 # ~15 credit
+    regime: "±7.5/10"
   - at_time: "15:00"        # from 15:00
     stop: 1
-  - at_em_pct: "65"         # EM% below 70
-    regime: "±7.5/10"       # change regime
+  - at_time: "15:50"        # from 15:00
+    stop: 2
 """
 # The classroom file before the EM picks. A saved copy of this still upgrades.
 PRIOR_CLASSROOM_PICKS = (({"at": "15:00", "stop": 1},),)

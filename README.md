@@ -9,7 +9,7 @@ Inspired by [Dale's iron fly on YouTube](https://www.youtube.com/watch?v=kNR2r8N
 From Git (after the first tagged release):
 
 ```bash
-pip install "iron-fly-strategy @ git+https://github.com/askosyrskiy/iron_fly_strategy.git@v0.1.0"
+pip install "iron-fly-strategy @ git+https://github.com/askosyrskiy/iron_fly_strategy.git@v0.1.22"
 ```
 
 Editable checkout:

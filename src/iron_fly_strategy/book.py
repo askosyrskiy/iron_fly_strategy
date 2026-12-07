@@ -15,6 +15,7 @@ from iron_fly_strategy.rules import (
     book_clock,
     credit_drop,
     drop_levels,
+    here_profit_view,
     holes_between,
     max_loss_per_share,
     max_profit_view,
@@ -395,25 +396,26 @@ class FlyBook:
         data["active"] = self.active_strikes()
         data["ladder"] = self.log_ladder(last, clock)
         data["ladder_alerts"] = add_watch_alerts(data["ladder"], last)
-        data.update(self._max_profit())
+        data.update(self._max_profit(spot if spot is not None else self.spot))
         data["first_credit"] = self._first_credit
         data["regime"] = self.regime
         data["stop_pad"] = self.stop_pad
         data["scale"] = self.mode_at(clock).name
         return data
 
-    def _max_profit(self) -> dict[str, object]:
-        return max_profit_view(
-            [(fly.strike, fly.credit, float(fly.spans()[0]), float(fly.spans()[1])) for fly in self.active()],
-            [fly.net for fly in self.flies if fly.status == "closed"],
-        )
+    def _max_profit(self, spot: float | None = None) -> dict[str, object]:
+        flies = [(fly.strike, fly.credit, float(fly.spans()[0]), float(fly.spans()[1])) for fly in self.active()]
+        closed = [fly.net for fly in self.flies if fly.status == "closed"]
+        data = max_profit_view(flies, closed)
+        data.update(here_profit_view(flies, spot, closed))
+        return data
 
     def live_strip(self, spot: float, clock: time | datetime) -> dict[str, Any]:
         """Captain's Log strip: live ATM, Watch/Next from the open book when one exists."""
         wall = book_clock(clock)
         if not self.active():
             data = dict(next_fly_strip(spot, wall))
-            data.update(self._max_profit())
+            data.update(self._max_profit(spot))
             data["first_credit"] = self._first_credit
             data["regime"] = self.regime
             data["stop_pad"] = self.stop_pad

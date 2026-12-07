@@ -252,6 +252,19 @@ def open_flies_max_profit(
     return round(best, 2), winners[0], winners[-1]
 
 
+def _closed_loss_points(closed_nets: list[float | None] | None) -> float:
+    return sum(float(net) for net in (closed_nets or []) if net is not None and float(net) < 0)
+
+
+def _dollars_after_losses(points: float | None, closed_nets: list[float | None] | None) -> float | None:
+    """Points to dollars. Booked losses come off. A closed winner stays in P&L."""
+    dollars = None if points is None else round(points * 100, 0)
+    loss = _closed_loss_points(closed_nets)
+    if loss:
+        dollars = round((0.0 if dollars is None else dollars) + loss * 100, 0)
+    return dollars
+
+
 def max_profit_view(
     flies: list[tuple[float, float, float, float]],
     closed_nets: list[float | None] | None = None,
@@ -262,19 +275,40 @@ def max_profit_view(
     A closed winner stays in P&L and does not raise the max.
     """
     credit, lo, hi = open_flies_max_profit(flies)
-    dollars = None if credit is None else round(credit * 100, 0)
-    loss = sum(float(net) for net in (closed_nets or []) if net is not None and float(net) < 0)
-    if loss:
-        dollars = round((0.0 if dollars is None else dollars) + loss * 100, 0)
     pin_hi = None
     if lo is not None and hi is not None and hi != lo:
         pin_hi = hi
     return {
-        "max_profit": dollars,
+        "max_profit": _dollars_after_losses(credit, closed_nets),
         "max_profit_credit": credit,
         "max_profit_at": lo,
         "max_profit_at_hi": pin_hi,
         "max_profit_n": len(flies),
+    }
+
+
+def here_profit_view(
+    flies: list[tuple[float, float, float, float]],
+    spot: float | None,
+    closed_nets: list[float | None] | None = None,
+) -> dict[str, object]:
+    """Expiration dollars if SPX finishes at the current print.
+
+    Same closed-loss rule as max profit, so Here and Max are the same book:
+    open flies marked to intrinsic at ``spot``, minus flies already closed for a loss.
+    """
+    points = None
+    if flies and spot is not None:
+        points = round(
+            sum(
+                fly_expiration_pnl(float(spot), strike, credit, put_wing, call_wing)
+                for strike, credit, put_wing, call_wing in flies
+            ),
+            2,
+        )
+    return {
+        "here_profit": _dollars_after_losses(points, closed_nets),
+        "here_profit_at": None if not flies or spot is None else float(spot),
     }
 
 

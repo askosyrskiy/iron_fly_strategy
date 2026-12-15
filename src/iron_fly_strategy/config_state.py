@@ -10,6 +10,11 @@ cannot widen it. A clock pick stays on the tightest grid reached, from
 the current reading and turns off when the reading is back above its level.
 With em_latch, a regime step that has fired stays tight after a bounce, and
 a stop or wing step stays on once the session low has cleared its level.
+cookies_from holds Cookies off until that clock. release_buffer_em and
+release_buffer_em_pct let a tight grid widen again: Cookies and each fired EM
+regime step turn off only once the reading is at or over its level plus the
+buffer, and turn on again only when strictly under the level. A reading in
+between keeps whatever grid it has, so an edge reading cannot flip it.
 Then the 0.40-put wing width. The book regime and stop are updated in place.
 """
 
@@ -82,6 +87,23 @@ def apply_config_state(
     book.regime = spec.regime
     book.stop_pad = spec.stop
     width = wings
+    release = _release_on(spec) and _em_ready(wall)
+    if release:
+        # Buffered release rebuilds the latch each print: clock picks and the
+        # fired EM picks that are still held, plus cookies until it releases.
+        if regime_latch == "cookies" and cookies_released(spec.auto, em_pct=em_pct, em_now=em_now):
+            regime_latch = None
+        elif regime_latch != "cookies":
+            regime_latch = None
+        pick_fired = frozenset(
+            index
+            for index in (pick_fired or ())
+            if not (
+                index < len(spec.picks)
+                and _em_regime_pick(spec.picks[index])
+                and pick_released(spec.picks[index], spec.auto, em_pct=em_pct, em_now=em_now)
+            )
+        )
     # Use Config / desk:auto run the overlay; flat YAML has no desk: and defaults auto.
     em_follow = _trading_auto(spec) and _overlay(spec, book, em_pct=em_pct, wall=wall, em_now=em_now)
     if book.regime == "cookies" or regime_latch == "cookies":
@@ -97,6 +119,10 @@ def apply_config_state(
     down_floor = _regime_down_floor(spec, book, wall=wall, em_pct=em_pct, em_now=em_now)
     fired: set[int] = set(pick_fired or ())
     for index, pick in enumerate(spec.picks):
+        if release and index in fired and _em_regime_pick(pick):
+            # Held between its level and level + buffer, so the grid stays tight.
+            book.regime = _tighter(book.regime, _pick_regime(pick, down_floor))
+            held = _tighter(held, book.regime)
         if not pick_is_on(
             pick,
             wall=wall,
@@ -292,7 +318,7 @@ def _overlay(
     if not _em_ready(wall):
         em_pct = None
         em_now = None
-    if cookies_on(auto, em_pct=em_pct, em_now=em_now, open_flies=len(book.active())):
+    if cookies_on(auto, em_pct=em_pct, em_now=em_now, open_flies=len(book.active()), wall=wall):
         book.regime = "cookies"
         return False
     if auto.get("em_regime") and em_now is not None:
@@ -313,12 +339,17 @@ def cookies_on(
     em_pct: float | None,
     em_now: float | None,
     open_flies: int,
+    wall: time | None = None,
 ) -> bool:
     """True when enough flies are open and every set EM cut is strictly under.
 
     Each cut is optional. A set cut applies only while that reading is present
-    and strictly under the level. No cut leaves cookies off.
+    and strictly under the level. No cut leaves cookies off. With cookies_from,
+    cookies stays off until that clock (US/Eastern) whatever the reading.
     """
+    start = auto.get("cookies_from")
+    if start and wall is not None and wall < time.fromisoformat(str(start)):
+        return False
     need = int(auto.get("cookies_min_flies") or 0)
     if open_flies < need:
         return False
@@ -331,6 +362,81 @@ def cookies_on(
     if percent is not None and not (em_pct is not None and float(em_pct) < float(percent)):
         return False
     return True
+
+
+def _release_on(spec: DeskSpec) -> bool:
+    """True when a release buffer is set, so tight grids can widen again."""
+    auto = spec.auto
+    return auto.get("release_buffer_em") is not None or auto.get("release_buffer_em_pct") is not None
+
+
+def cookies_released(
+    auto: dict[str, object],
+    *,
+    em_pct: float | None,
+    em_now: float | None,
+) -> bool:
+    """True once any cookies cut with a buffer is at or over its level + buffer.
+
+    Cookies turns on strictly under every cut. It turns off only here, so a
+    reading between the cut and cut + buffer keeps the grid it already has.
+    No buffer set means it never releases.
+    """
+    return _over_release(
+        auto,
+        em_now=em_now,
+        em_pct=em_pct,
+        level_em=auto.get("cookies_below_em"),
+        level_pct=auto.get("cookies_below_em_pct"),
+    )
+
+
+def pick_released(
+    pick: dict[str, object],
+    auto: dict[str, object],
+    *,
+    em_pct: float | None,
+    em_now: float | None,
+) -> bool:
+    """True once a fired EM or EM% regime pick reads at or over level + buffer."""
+    return _over_release(
+        auto,
+        em_now=em_now,
+        em_pct=em_pct,
+        level_em=pick.get("at_em"),
+        level_pct=pick.get("at_em_pct"),
+    )
+
+
+def _over_release(
+    auto: dict[str, object],
+    *,
+    em_now: float | None,
+    em_pct: float | None,
+    level_em: object,
+    level_pct: object,
+) -> bool:
+    buffer_em = auto.get("release_buffer_em")
+    buffer_pct = auto.get("release_buffer_em_pct")
+    if level_em is not None and buffer_em is not None and em_now is not None:
+        if float(em_now) >= float(level_em) + float(buffer_em):
+            return True
+    if level_pct is not None and buffer_pct is not None and em_pct is not None:
+        if float(em_pct) >= float(level_pct) + float(buffer_pct):
+            return True
+    return False
+
+
+def _pick_regime(pick: dict[str, object], down_floor: str) -> str | None:
+    """The grid a regime or regime_down pick sets, or None."""
+    if "regime" in pick:
+        return str(pick["regime"])
+    if "regime_down" in pick:
+        tightened = down_floor
+        for _ in range(int(pick["regime_down"])):
+            tightened = _regime_one_step_tighter(tightened)
+        return tightened
+    return None
 
 
 def _regime_cap(spec: DeskSpec) -> str | None:

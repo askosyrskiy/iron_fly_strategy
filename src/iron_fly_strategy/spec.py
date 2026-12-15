@@ -96,6 +96,9 @@ _AUTO = {
     "cookies_below_em",
     "cookies_below_em_pct",
     "cookies_min_flies",
+    "cookies_from",
+    "release_buffer_em",
+    "release_buffer_em_pct",
     "follow_wings",
     "wing_steps",
     "add_until",
@@ -401,6 +404,12 @@ def _auto(raw: object) -> dict[str, object]:
         out["cookies_below_em_pct"] = _number(raw["cookies_below_em_pct"], "cookies_below_em_pct")
     if "cookies_min_flies" in raw:
         out["cookies_min_flies"] = _count(raw["cookies_min_flies"])
+    if "cookies_from" in raw and raw["cookies_from"] not in (None, ""):
+        out["cookies_from"] = _clock(raw["cookies_from"], "cookies_from").strftime("%H:%M")
+    if "release_buffer_em" in raw and raw["release_buffer_em"] not in (None, ""):
+        out["release_buffer_em"] = _price(raw["release_buffer_em"], "release_buffer_em")
+    if "release_buffer_em_pct" in raw and raw["release_buffer_em_pct"] not in (None, ""):
+        out["release_buffer_em_pct"] = _price(raw["release_buffer_em_pct"], "release_buffer_em_pct")
     if "credit_regime" in raw:
         out["credit_regime"] = _flag(raw["credit_regime"], "credit_regime")
     if "em_regime" in raw:
